@@ -419,6 +419,9 @@ public class DatasourceStorageServiceCEImpl implements DatasourceStorageServiceC
         datasourceStorage.setEnvironmentId(datasourceStorageDTO.getEnvironmentId());
         datasourceStorage.setDatasourceConfiguration(datasourceStorageDTO.getDatasourceConfiguration());
         datasourceStorage.setIsConfigured(datasourceStorageDTO.getIsConfigured());
+        datasourceStorage.setTestStatus(datasourceStorageDTO.getTestStatus());
+        datasourceStorage.setTestedAt(datasourceStorageDTO.getTestedAt());
+        datasourceStorage.setTestErrorMessage(datasourceStorageDTO.getTestErrorMessage());
         datasourceStorage.setPluginId(datasourceStorageDTO.getPluginId());
         datasourceStorage.setWorkspaceId(datasourceStorageDTO.getWorkspaceId());
         if (datasourceStorageDTO.getInvalids() != null) {
@@ -439,6 +442,9 @@ public class DatasourceStorageServiceCEImpl implements DatasourceStorageServiceC
         datasourceStorageDTO.setEnvironmentId(datasourceStorage.getEnvironmentId());
         datasourceStorageDTO.setDatasourceConfiguration(datasourceStorage.getDatasourceConfiguration());
         datasourceStorageDTO.setIsConfigured(datasourceStorage.getIsConfigured());
+        datasourceStorageDTO.setTestStatus(datasourceStorage.getTestStatus());
+        datasourceStorageDTO.setTestedAt(datasourceStorage.getTestedAt());
+        datasourceStorageDTO.setTestErrorMessage(datasourceStorage.getTestErrorMessage());
         datasourceStorageDTO.setInvalids(datasourceStorage.getInvalids());
         datasourceStorageDTO.setMessages(datasourceStorage.getMessages());
 

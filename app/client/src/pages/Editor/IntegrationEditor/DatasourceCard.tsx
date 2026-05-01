@@ -1,4 +1,5 @@
-import type { Datasource } from "entities/Datasource";
+import type { Datasource, DatasourceStorage } from "entities/Datasource";
+import { DatasourceTestStatus } from "entities/Datasource";
 import { isStoredDatasource } from "entities/Action";
 import React, { memo, useCallback, useEffect, useState } from "react";
 import { debounce, isEmpty } from "lodash";
@@ -14,7 +15,7 @@ import history from "utils/history";
 import RenderDatasourceInformation from "pages/Editor/DataSourceEditor/DatasourceSection";
 import { getQueryParams } from "utils/URLUtils";
 import { Button, MenuContent, MenuItem, MenuTrigger } from "@appsmith/ads";
-import { deleteDatasource } from "actions/datasourceActions";
+import { deleteDatasource, testDatasource } from "actions/datasourceActions";
 import { getGenerateCRUDEnabledPluginMap } from "ee/selectors/entitiesSelector";
 import {
   type GenerateCRUDEnabledPluginMap,
@@ -139,6 +140,72 @@ const ButtonsWrapper = styled.div`
 const CollapseComponentWrapper = styled.div`
   display: flex;
   width: fit-content;
+`;
+
+const HealthStatusIndicator = styled.div<{ status: DatasourceTestStatus }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--ads-v2-border-radius);
+  font-size: 12px;
+  font-weight: 500;
+
+  ${(props) => {
+    switch (props.status) {
+      case DatasourceTestStatus.SUCCESS:
+        return `
+          background-color: var(--ads-v2-color-bg-success-subtle);
+          color: var(--ads-v2-color-fg-success);
+        `;
+      case DatasourceTestStatus.FAILED:
+        return `
+          background-color: var(--ads-v2-color-bg-error-subtle);
+          color: var(--ads-v2-color-fg-error);
+        `;
+      default:
+        return `
+          background-color: var(--ads-v2-color-bg-muted);
+          color: var(--ads-v2-color-fg-muted);
+        `;
+    }
+  }}
+`;
+
+const StatusDot = styled.div<{ status: DatasourceTestStatus }>`
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+
+  ${(props) => {
+    switch (props.status) {
+      case DatasourceTestStatus.SUCCESS:
+        return `background-color: var(--ads-v2-color-fg-success);`;
+      case DatasourceTestStatus.FAILED:
+        return `background-color: var(--ads-v2-color-fg-error);`;
+      default:
+        return `background-color: var(--ads-v2-color-fg-muted);`;
+    }
+  }}
+`;
+
+const TestInfo = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--ads-v2-color-fg-muted);
+  margin-top: 4px;
+`;
+
+const ErrorMessage = styled.div`
+  font-size: 12px;
+  color: var(--ads-v2-color-fg-error);
+  margin-top: 4px;
+  max-width: 400px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 `;
 
 interface DatasourceCardProps {
@@ -302,6 +369,52 @@ function DatasourceCard(props: DatasourceCardProps) {
     ? doesAnyDsConfigExist(datasource)
     : true;
 
+  const currentDatasourceStorage: DatasourceStorage | undefined =
+    datasource.datasourceStorages[currentEnv];
+
+  const testStatus: DatasourceTestStatus =
+    currentDatasourceStorage?.testStatus ?? DatasourceTestStatus.NEVER_TESTED;
+
+  const handleRetest = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      e.preventDefault();
+      AnalyticsUtil.logEvent("DATASOURCE_CARD_RETEST_ACTION", {
+        datasourceId: datasource.id,
+        pluginName: plugin?.name,
+      });
+      dispatch(testDatasource(datasource));
+    },
+    [datasource, plugin, dispatch],
+  );
+
+  const formatTestTime = (testedAt?: string) => {
+    if (!testedAt) return "";
+    try {
+      const date = new Date(testedAt);
+      return date.toLocaleString("zh-CN", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return testedAt;
+    }
+  };
+
+  const getStatusLabel = (status: DatasourceTestStatus) => {
+    switch (status) {
+      case DatasourceTestStatus.SUCCESS:
+        return "连接正常";
+      case DatasourceTestStatus.FAILED:
+        return "连接失败";
+      default:
+        return "未测试";
+    }
+  };
+
   return (
     <Wrapper
       className="t--datasource"
@@ -322,6 +435,13 @@ function DatasourceCard(props: DatasourceCardProps) {
               <DatasourceName data-testid="active-datasource-name">
                 {datasource.name}
               </DatasourceName>
+              <HealthStatusIndicator
+                data-testid="datasource-health-status"
+                status={testStatus}
+              >
+                <StatusDot status={testStatus} />
+                {getStatusLabel(testStatus)}
+              </HealthStatusIndicator>
             </DatasourceNameWrapper>
             <Queries
               className={`t--queries-for-${plugin.type}`}
@@ -331,6 +451,24 @@ function DatasourceCard(props: DatasourceCardProps) {
                 ? `${queriesWithThisDatasource} ${QUERY} on this page`
                 : "No query in this application is using this datasource"}
             </Queries>
+            {testStatus !== DatasourceTestStatus.NEVER_TESTED && (
+              <TestInfo>
+                {currentDatasourceStorage?.testedAt && (
+                  <span>
+                    上次测试: {formatTestTime(currentDatasourceStorage.testedAt)}
+                  </span>
+                )}
+              </TestInfo>
+            )}
+            {testStatus === DatasourceTestStatus.FAILED &&
+              currentDatasourceStorage?.testErrorMessage && (
+                <ErrorMessage
+                  data-testid="datasource-test-error"
+                  title={currentDatasourceStorage.testErrorMessage}
+                >
+                  错误: {currentDatasourceStorage.testErrorMessage}
+                </ErrorMessage>
+              )}
           </div>
           <ButtonsWrapper className="action-wrapper">
             {supportTemplateGeneration &&
@@ -366,6 +504,30 @@ function DatasourceCard(props: DatasourceCardProps) {
                 {createMessage(RECONNECT_BUTTON_TEXT)}
               </Button>
             )}
+            {testStatus === DatasourceTestStatus.FAILED && canEditDatasource && (
+              <Button
+                className={"t--retest-btn"}
+                kind="danger"
+                onClick={handleRetest}
+                size="md"
+                startIcon="refresh-cw-line"
+              >
+                重新测试
+              </Button>
+            )}
+            {testStatus !== DatasourceTestStatus.FAILED &&
+              testStatus !== DatasourceTestStatus.NEVER_TESTED &&
+              canEditDatasource && (
+                <Button
+                  className={"t--retest-btn"}
+                  kind="secondary"
+                  onClick={handleRetest}
+                  size="md"
+                  startIcon="refresh-cw-line"
+                >
+                  测试连接
+                </Button>
+              )}
             {showCreateNewActionButton && (
               <NewActionButton
                 datasource={datasource}
