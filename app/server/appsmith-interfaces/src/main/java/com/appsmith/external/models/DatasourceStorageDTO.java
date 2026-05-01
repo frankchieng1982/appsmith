@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.springframework.util.CollectionUtils;
 
+import java.time.Instant;
 import java.util.Set;
 
 @Data
@@ -25,6 +26,15 @@ public class DatasourceStorageDTO {
 
     @JsonView({Views.Public.class, FromRequest.class})
     Boolean isConfigured;
+
+    @JsonView({Views.Public.class, FromRequest.class})
+    DatasourceTestStatus testStatus;
+
+    @JsonView({Views.Public.class, FromRequest.class})
+    Instant testedAt;
+
+    @JsonView({Views.Public.class, FromRequest.class})
+    String testErrorMessage;
 
     Set<String> invalids;
     Set<String> messages;

@@ -225,23 +225,15 @@ export const DataSidePane = (props: DataSidePaneProps) => {
     [plugins, isIntegrationsEnabledForPaid],
   );
 
-  const getDatasourceTestStatus = useCallback(
-    (datasource: Datasource): DatasourceTestStatus => {
-      const currentDatasourceStorage: DatasourceStorage | undefined =
-        datasource.datasourceStorages[currentEnv];
-      return (
-        currentDatasourceStorage?.testStatus ?? DatasourceTestStatus.NEVER_TESTED
-      );
-    },
-    [currentEnv],
-  );
-
   const filteredGroupedDatasources = useMemo(() => {
     const filtered: Record<string, Datasource[]> = {};
 
     for (const [category, datasources] of Object.entries(groupedDatasources)) {
       const filteredDatasources = datasources.filter((datasource) => {
-        const status = getDatasourceTestStatus(datasource);
+        const currentDatasourceStorage: DatasourceStorage | undefined =
+          datasource.datasourceStorages[currentEnv];
+        const status: DatasourceTestStatus =
+          currentDatasourceStorage?.testStatus ?? DatasourceTestStatus.NEVER_TESTED;
 
         switch (filterOption) {
           case FilterOption.FAILED:
@@ -259,7 +251,7 @@ export const DataSidePane = (props: DataSidePaneProps) => {
     }
 
     return filtered;
-  }, [groupedDatasources, filterOption, getDatasourceTestStatus]);
+  }, [groupedDatasources, filterOption, currentEnv]);
 
   const hasFilteredDatasources = Object.keys(filteredGroupedDatasources).length > 0;
 

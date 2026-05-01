@@ -14,6 +14,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +45,15 @@ public class DatasourceStorage extends GitSyncedDomain {
      */
     @JsonView(Views.Public.class)
     Boolean isConfigured;
+
+    @JsonView(Views.Public.class)
+    DatasourceTestStatus testStatus;
+
+    @JsonView(Views.Public.class)
+    Instant testedAt;
+
+    @JsonView(Views.Public.class)
+    String testErrorMessage;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @JsonView(Views.Public.class)
