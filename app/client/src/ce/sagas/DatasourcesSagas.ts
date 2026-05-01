@@ -73,6 +73,7 @@ import type {
 } from "entities/Datasource";
 import {
   AuthenticationStatus,
+  DatasourceTestStatus,
   FilePickerActionStatus,
 } from "entities/Datasource";
 import {
@@ -986,6 +987,9 @@ export function* testDatasourceSaga(actionPayload: ReduxAction<Datasource>) {
             environmentId: currentEnvironment,
             show: true,
             error: { message: responseData.invalids.join("\n") },
+            testStatus: DatasourceTestStatus.FAILED,
+            testedAt: new Date().toISOString(),
+            testErrorMessage: responseData.invalids.join("\n"),
           },
         });
         AppsmithConsole.error({
@@ -1020,6 +1024,8 @@ export function* testDatasourceSaga(actionPayload: ReduxAction<Datasource>) {
             id: datasource.id,
             environmentId: currentEnvironment,
             messages: messages,
+            testStatus: DatasourceTestStatus.SUCCESS,
+            testedAt: new Date().toISOString(),
           },
         });
         AppsmithConsole.info({
@@ -1033,18 +1039,27 @@ export function* testDatasourceSaga(actionPayload: ReduxAction<Datasource>) {
       }
     }
   } catch (error) {
+    // TODO: Fix this the next time the file is edited
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const errorMessage = (error as any)?.message || "Unknown error";
     yield put({
       type: ReduxActionErrorTypes.TEST_DATASOURCE_ERROR,
-      payload: { error, show: false, environmentId: currentEnvironment },
+      payload: {
+        error,
+        show: false,
+        environmentId: currentEnvironment,
+        id: datasource?.id,
+        testStatus: DatasourceTestStatus.FAILED,
+        testedAt: new Date().toISOString(),
+        testErrorMessage: errorMessage,
+      },
     });
     AnalyticsUtil.logEvent("TEST_DATA_SOURCE_FAILED", {
       datasoureId: datasource?.id,
       environmentId: currentEnvironment,
       environmentName: currentEnvDetails.name,
       pluginName: plugin?.name,
-      // TODO: Fix this the next time the file is edited
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      errorMessages: (error as any)?.message,
+      errorMessages: errorMessage,
     });
     AppsmithConsole.error({
       text: "Test Connection failed",

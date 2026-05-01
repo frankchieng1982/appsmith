@@ -10,7 +10,7 @@ import type {
   DatasourceStructure,
   MockDatasource,
 } from "entities/Datasource";
-import { ToastMessageType } from "entities/Datasource";
+import { DatasourceTestStatus, ToastMessageType } from "entities/Datasource";
 import { TEMP_DATASOURCE_ID } from "constants/Datasource";
 import type { DropdownOption } from "@appsmith/ads-old";
 import { create } from "mutative";
@@ -254,6 +254,8 @@ const datasourceReducer = createReducer(initialState, {
       id?: string;
       environmentId: string;
       messages?: Array<string>;
+      testStatus?: DatasourceTestStatus;
+      testedAt?: string;
       // TODO: Fix this the next time the file is edited
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       error?: any;
@@ -270,6 +272,9 @@ const datasourceReducer = createReducer(initialState, {
               [action.payload.environmentId]: {
                 ...datasource.datasourceStorages[action.payload.environmentId],
                 toastMessage: ToastMessageType.TEST_DATASOURCE_SUCCESS,
+                testStatus: action.payload.testStatus,
+                testedAt: action.payload.testedAt,
+                testErrorMessage: undefined,
               },
             },
           };
@@ -287,6 +292,9 @@ const datasourceReducer = createReducer(initialState, {
               [action.payload.environmentId]: {
                 ...datasource.datasourceStorages[action.payload.environmentId],
                 toastMessage: ToastMessageType.TEST_DATASOURCE_SUCCESS,
+                testStatus: action.payload.testStatus,
+                testedAt: action.payload.testedAt,
+                testErrorMessage: undefined,
               },
             },
           };
@@ -522,6 +530,9 @@ const datasourceReducer = createReducer(initialState, {
       id?: string;
       environmentId: string;
       messages?: Array<string>;
+      testStatus?: DatasourceTestStatus;
+      testedAt?: string;
+      testErrorMessage?: string;
       // TODO: Fix this the next time the file is edited
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       error?: any;
@@ -538,6 +549,9 @@ const datasourceReducer = createReducer(initialState, {
               [action.payload.environmentId]: {
                 ...datasource.datasourceStorages[action.payload.environmentId],
                 toastMessage: ToastMessageType.TEST_DATASOURCE_ERROR,
+                testStatus: action.payload.testStatus,
+                testedAt: action.payload.testedAt,
+                testErrorMessage: action.payload.testErrorMessage,
               },
             },
           };
@@ -555,6 +569,9 @@ const datasourceReducer = createReducer(initialState, {
               [action.payload.environmentId]: {
                 ...datasource.datasourceStorages[action.payload.environmentId],
                 toastMessage: ToastMessageType.TEST_DATASOURCE_ERROR,
+                testStatus: action.payload.testStatus,
+                testedAt: action.payload.testedAt,
+                testErrorMessage: action.payload.testErrorMessage,
               },
             },
           };

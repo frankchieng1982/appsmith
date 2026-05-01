@@ -7,6 +7,7 @@ import com.appsmith.external.models.DatasourceConfiguration;
 import com.appsmith.external.models.DatasourceStorage;
 import com.appsmith.external.models.DatasourceStorageDTO;
 import com.appsmith.external.models.DatasourceTestResult;
+import com.appsmith.external.models.DatasourceTestStatus;
 import com.appsmith.external.models.MustacheBindingToken;
 import com.appsmith.external.models.PluginType;
 import com.appsmith.external.models.Policy;
@@ -51,6 +52,7 @@ import reactor.core.scheduler.Schedulers;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.stream.Collectors;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -557,6 +559,41 @@ public class DatasourceServiceCEImpl implements DatasourceServiceCE {
         });
     }
 
+    private Mono<DatasourceStorage> saveDatasourceTestStatus(
+            DatasourceStorage datasourceStorage,
+            DatasourceTestStatus testStatus,
+            String testErrorMessage) {
+        if (!hasText(datasourceStorage.getDatasourceId())) {
+            return Mono.just(datasourceStorage);
+        }
+
+        return datasourceStorageService
+                .findStrictlyByDatasourceIdAndEnvironmentId(
+                        datasourceStorage.getDatasourceId(),
+                        datasourceStorage.getEnvironmentId())
+                .flatMap(existingStorage -> {
+                    existingStorage.setTestStatus(testStatus);
+                    existingStorage.setTestedAt(Instant.now());
+                    if (testStatus == DatasourceTestStatus.FAILED && !isBlank(testErrorMessage)) {
+                        existingStorage.setTestErrorMessage(sanitizeErrorMessage(testErrorMessage));
+                    } else {
+                        existingStorage.setTestErrorMessage(null);
+                    }
+                    return datasourceStorageService.save(existingStorage);
+                })
+                .switchIfEmpty(Mono.just(datasourceStorage));
+    }
+
+    private String sanitizeErrorMessage(String errorMessage) {
+        if (isBlank(errorMessage)) {
+            return errorMessage;
+        }
+
+        return errorMessage
+                .replaceAll("(?i)(password|pwd|secret|token|api[\\s_-]?key|credential)\\s*[=:][\\s]*[\"']?[^\"',\\s]+[\"']?",
+                        "$1=******");
+    }
+
     protected Mono<DatasourceTestResult> verifyDatasourceAndTest(DatasourceStorage datasourceStorage) {
         return Mono.justOrEmpty(datasourceStorage)
                 .flatMap(datasourceStorageService::validateDatasourceConfiguration)
@@ -575,55 +612,77 @@ public class DatasourceServiceCEImpl implements DatasourceServiceCE {
                     return datasourceTestResultMono
                             .flatMap(datasourceTestResult -> {
                                 if (!CollectionUtils.isEmpty(datasourceTestResult.getInvalids())) {
-                                    // Consumes a token from bucket whenever test api fails
-                                    return this.consumeTokenIfAvailable(datasourceStorage)
-                                            .flatMap(wasTokenAvailable -> {
-                                                if (!wasTokenAvailable) {
-                                                    DatasourceTestResult tooManyRequests = new DatasourceTestResult(
-                                                            TOO_MANY_REQUESTS_EXCEPTION.getMessage());
+                                    String errorMessage = String.join("\n", datasourceTestResult.getInvalids());
 
-                                                    // This will block the test API for next 5 minutes, as bucket has
-                                                    // been exhausted, and return too many requests response
-                                                    return this.blockEndpointForConnectionRequest(datasourceStorage)
-                                                            .flatMap(isAdded -> {
-                                                                if (isAdded) {
-                                                                    return Mono.just(tooManyRequests);
-                                                                } else {
-                                                                    return Mono.just(new DatasourceTestResult(
-                                                                            new AppsmithException(
-                                                                                            AppsmithError
-                                                                                                    .DATASOURCE_CONNECTION_RATE_LIMIT_BLOCKING_FAILED)
-                                                                                    .getMessage()));
-                                                                }
-                                                            })
-                                                            .onErrorResume(error -> Mono.just(
-                                                                    new DatasourceTestResult(error.getMessage())));
-                                                }
-                                                return Mono.just(datasourceTestResult);
-                                            })
-                                            .flatMap(datasourceTestResult1 -> {
-                                                return analyticsService
-                                                        .sendObjectEvent(
-                                                                AnalyticsEvents.DS_TEST_EVENT_FAILED,
-                                                                datasourceStorage,
-                                                                getAnalyticsPropertiesForTestEventStatus(
-                                                                        datasourceStorage,
-                                                                        datasourceTestResult1,
-                                                                        environmentName))
-                                                        .thenReturn(datasourceTestResult1);
+                                    return saveDatasourceTestStatus(
+                                                    storage,
+                                                    DatasourceTestStatus.FAILED,
+                                                    errorMessage)
+                                            .then(Mono.just(datasourceTestResult))
+                                            .flatMap(savedResult -> {
+                                                return this.consumeTokenIfAvailable(datasourceStorage)
+                                                        .flatMap(wasTokenAvailable -> {
+                                                            if (!wasTokenAvailable) {
+                                                                DatasourceTestResult tooManyRequests =
+                                                                        new DatasourceTestResult(
+                                                                                TOO_MANY_REQUESTS_EXCEPTION
+                                                                                        .getMessage());
+
+                                                                return this.blockEndpointForConnectionRequest(
+                                                                                datasourceStorage)
+                                                                        .flatMap(isAdded -> {
+                                                                            if (isAdded) {
+                                                                                return Mono.just(tooManyRequests);
+                                                                            } else {
+                                                                                return Mono.just(
+                                                                                        new DatasourceTestResult(
+                                                                                                new AppsmithException(
+                                                                                                                AppsmithError
+                                                                                                                        .DATASOURCE_CONNECTION_RATE_LIMIT_BLOCKING_FAILED)
+                                                                                                        .getMessage()));
+                                                                            }
+                                                                        })
+                                                                        .onErrorResume(error ->
+                                                                                Mono.just(new DatasourceTestResult(
+                                                                                        error.getMessage())));
+                                                            }
+                                                            return Mono.just(savedResult);
+                                                        })
+                                                        .flatMap(datasourceTestResult1 -> {
+                                                            return analyticsService
+                                                                    .sendObjectEvent(
+                                                                            AnalyticsEvents.DS_TEST_EVENT_FAILED,
+                                                                            datasourceStorage,
+                                                                            getAnalyticsPropertiesForTestEventStatus(
+                                                                                    datasourceStorage,
+                                                                                    datasourceTestResult1,
+                                                                                    environmentName))
+                                                                    .thenReturn(datasourceTestResult1);
+                                                        });
                                             });
                                 } else {
-                                    return analyticsService
-                                            .sendObjectEvent(
-                                                    AnalyticsEvents.DS_TEST_EVENT_SUCCESS,
-                                                    datasourceStorage,
-                                                    getAnalyticsPropertiesForTestEventStatus(
-                                                            datasourceStorage, datasourceTestResult, environmentName))
-                                            .thenReturn(datasourceTestResult);
+                                    return saveDatasourceTestStatus(storage, DatasourceTestStatus.SUCCESS, null)
+                                            .then(Mono.just(datasourceTestResult))
+                                            .flatMap(savedResult -> {
+                                                return analyticsService
+                                                        .sendObjectEvent(
+                                                                AnalyticsEvents.DS_TEST_EVENT_SUCCESS,
+                                                                datasourceStorage,
+                                                                getAnalyticsPropertiesForTestEventStatus(
+                                                                        datasourceStorage, datasourceTestResult,
+                                                                        environmentName))
+                                                        .thenReturn(savedResult);
+                                            });
                                 }
                             })
                             .map(datasourceTestResult -> {
                                 datasourceTestResult.setMessages(storage.getMessages());
+                                if (!CollectionUtils.isEmpty(datasourceTestResult.getInvalids())) {
+                                    Set<String> sanitizedInvalids = datasourceTestResult.getInvalids().stream()
+                                            .map(this::sanitizeErrorMessage)
+                                            .collect(Collectors.toSet());
+                                    datasourceTestResult.setInvalids(sanitizedInvalids);
+                                }
                                 return datasourceTestResult;
                             });
                 });
