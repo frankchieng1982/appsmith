@@ -161,6 +161,12 @@ export interface Datasource extends BaseDatasource {
   messages?: string[];
 }
 
+export enum DatasourceTestStatus {
+  NEVER_TESTED = "NEVER_TESTED",
+  SUCCESS = "SUCCESS",
+  FAILED = "FAILED",
+}
+
 export interface DatasourceStorage {
   datasourceId: string;
   environmentId: string;
@@ -169,6 +175,9 @@ export interface DatasourceStorage {
   structure?: DatasourceStructure;
   isConfigured?: boolean;
   toastMessage?: string;
+  testStatus?: DatasourceTestStatus;
+  testedAt?: string;
+  testErrorMessage?: string;
 }
 
 export interface TokenResponse {
